@@ -1,16 +1,19 @@
 # liquidity
 
 Reads the chart that is open in the TradingView desktop app and lists where the
-liquidity sits: session highs and lows, equal highs/lows and fair value gaps,
-each with its status (open, swept, tapped, filled, inverted) and the time it formed.
+liquidity sits: session highs and lows, equal highs/lows, fair value gaps and
+higher-timeframe order blocks, each with its status (open, swept, tapped, filled,
+inverted) and the time it formed.
 
 Built for intraday Nasdaq futures, but it works on whatever symbol is on the chart.
 
 ## How it works
 
 1. **Chart state** comes from the running desktop app over the Chrome DevTools
-   Protocol (`127.0.0.1:9222`): symbol, timeframe and the drawings of two
-   indicators (*Equal Highs and Lows*, *FVG/iFVG*).
+   Protocol (`127.0.0.1:9222`): symbol, timeframe and the drawings of
+   *Ultimate ICT [SDF]* (equal highs/lows on the chart and a higher timeframe,
+   FVGs, higher-timeframe order blocks), or of the older *Equal Highs and Lows*
+   and *FVG/iFVG* indicators.
 2. **Candles** (15 minutes, ~2000 bars) come from `tradingview_scraper` and are
    merged with the bars the chart already holds.
 3. **Session levels** (Asia, London, NY AM, NY PM, previous day, previous week)

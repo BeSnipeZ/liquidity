@@ -13,12 +13,15 @@ tradingview_scraper. Both live in the venv of the TradingView MCP server:
   is still open.
 - FVGs come from the "Ultimate ICT [SDF]" study (or the older "FVG/iFVG"). The candle that created each gap is
   searched in the candles and its status is recomputed from there.
+- Higher-timeframe EQH/EQL ("30m EQH") and order blocks ("1h OB+") come from Ultimate as drawn; it deletes
+  swept levels and order blocks closed through, so whatever is drawn is still open.
 """
 import contextlib
 import io
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
 import urllib.request
@@ -49,6 +52,7 @@ CHART_JS = r"""(() => {
     for (const [col, key] of [['dwglines', 'lines'], ['dwgboxes', 'boxes']]) {
       try { pc[col].get(key).get(false)._primitivesDataById.forEach(v => items.push({k: key, y1: v.y1, y2: v.y2, t: v.t || '', ex: v.ex || '', st: v.st || ''})); } catch (e) {}
     }
+    try { pc.dwglabels.get('labels').get(false)._primitivesDataById.forEach(v => items.push({k: 'labels', y1: v.y, y2: v.y, t: v.t || '', ex: '', st: ''})); } catch (e) {}
     out.studies[s.metaInfo().description] = items;
   }
   return out;
@@ -251,6 +255,23 @@ def evaluate(chart, c15):
             for p in sorted({round(i["y1"], 2) for i in eq}):
                 rows.append({"name": "EQH" if p > price else "EQL", "price": p, "kind": "high" if p > price else "low",
                              "status": "open", "time": None, "source": "study"})
+        if ultimate:
+            # higher-timeframe EQH/EQL: dashed lines extending right, frame from the label "30m EQH" at the same price
+            tags = {round(i["y1"], 2): m.group(1) for i in items if i["k"] == "labels" and i["y1"] is not None
+                    for m in [re.match(r"^(\S+) EQ[HL]$", i["t"])] if m}
+            for p in sorted({round(i["y1"], 2) for i in items if i["k"] == "lines" and i["y1"] == i["y2"]
+                             and i.get("ex") == "r" and i.get("st") == "dsh"}):
+                if p in tags:
+                    rows.append({"name": f"{'EQH' if p > price else 'EQL'} {tags[p]}", "price": p,
+                                 "kind": "high" if p > price else "low", "status": "open", "time": None,
+                                 "source": "study"})
+            # higher-timeframe order blocks "1h OB+" / "1h OB-"; the study deletes them once closed through
+            for i in items:
+                if i["k"] == "boxes" and i["y1"] is not None and i["t"].endswith(("OB+", "OB-")):
+                    bottom, top = min(i["y1"], i["y2"]), max(i["y1"], i["y2"])
+                    rows.append({"name": f"OB {i['t'].split()[0]}", "price": top, "bottom": bottom, "kind": "ob",
+                                 "direction": "bull" if i["t"].endswith("+") else "bear", "status": "open",
+                                 "time": None, "price_inside": bottom <= price <= top, "source": "study"})
         if "FVG" in name or ultimate:
             seen = set()
             for i in items:
@@ -311,7 +332,7 @@ def text(result, show_all=False):
             status += " " + clock(z["time"], now)
             if z["kind"] in ("high", "low"):
                 status += ", price back" if (price < z["price"]) == (z["kind"] == "high") else ", price beyond"
-        if z["kind"] == "fvg":
+        if z["kind"] in ("fvg", "ob"):
             name = f"{z['name']} {z['direction'] or ''}".strip()
             level = f"{num(z['price'])}-{num(z['bottom'])}"
             if z["price_inside"]:

@@ -63,9 +63,19 @@ def test_ultimate_study():
                  {"k": "lines", "y1": 140.0, "y2": 140.0, "t": "", "ex": "n", "st": "dsh"},   # other line
                  {"k": "boxes", "y1": 110.0, "y2": 100.0, "t": "FVG", "ex": "", "st": ""},
                  {"k": "boxes", "y1": 112.0, "y2": 95.0, "t": "1h FVG", "ex": "", "st": ""},
-                 {"k": "boxes", "y1": 125.0, "y2": 90.0, "t": "NYAM", "ex": "", "st": ""}]}}
+                 {"k": "boxes", "y1": 125.0, "y2": 90.0, "t": "NYAM", "ex": "", "st": ""},
+                 {"k": "lines", "y1": 150.0, "y2": 150.0, "t": "", "ex": "r", "st": "dsh"},   # 30m EQH
+                 {"k": "labels", "y1": 150.0, "y2": 150.0, "t": "30m EQH", "ex": "", "st": ""},
+                 {"k": "lines", "y1": 160.0, "y2": 160.0, "t": "", "ex": "r", "st": "dsh"},   # dashed, no label
+                 {"k": "labels", "y1": 85.0, "y2": 85.0, "t": "▲ LONG\nEQL", "ex": "", "st": ""},
+                 {"k": "boxes", "y1": 105.0, "y2": 95.0, "t": "1h OB+", "ex": "", "st": ""},
+                 {"k": "boxes", "y1": 135.0, "y2": 128.0, "t": "1h OB-", "ex": "", "st": ""}]}}
     names = [(z["name"], z["price"]) for z in L.evaluate(chart, [])["levels"] if z["source"] == "study"]
     assert ("EQH", 130.0) in names and ("EQL", 80.0) in names and all(p != 140.0 for _, p in names)
+    assert ("EQH 30m", 150.0) in names and all(p not in (160.0, 85.0) for _, p in names)
+    obs = {z["direction"]: z for z in L.evaluate(chart, [])["levels"] if z["kind"] == "ob"}
+    assert obs["bull"]["name"] == "OB 1h" and obs["bull"]["bottom"] == 95.0 and obs["bear"]["price"] == 135.0
+    assert "OB 1h bull" in L.text(L.evaluate(chart, []))
     assert ("FVG Chart", 110.0) in names and ("FVG 1h", 112.0) in names
     assert all(p != 125.0 for _, p in names)
     fvg = next(z for z in L.evaluate(chart, [])["levels"] if z["name"] == "FVG Chart")

@@ -8,9 +8,10 @@ tradingview_scraper. Both live in the venv of the TradingView MCP server:
 
 - Session levels (Asia, London, NY AM, NY PM, previous day, previous week) are
   computed from the candles, with the times of "ICT Killzones & Pivots [TFO]".
-- Equal highs/lows come from the "Equal Highs and Lows" study. It deletes
-  swept levels itself, so whatever is drawn is still open.
-- FVGs come from the "FVG/iFVG" study. The candle that created each gap is
+- Equal highs/lows come from the "Ultimate ICT [SDF]" study (or the older
+  "Equal Highs and Lows"). It deletes swept levels itself, so whatever is drawn
+  is still open.
+- FVGs come from the "Ultimate ICT [SDF]" study (or the older "FVG/iFVG"). The candle that created each gap is
   searched in the candles and its status is recomputed from there.
 """
 import contextlib
@@ -46,7 +47,7 @@ CHART_JS = r"""(() => {
     if (!s.metaInfo || !s._graphics) continue;
     const pc = s._graphics._primitivesCollection, items = [];
     for (const [col, key] of [['dwglines', 'lines'], ['dwgboxes', 'boxes']]) {
-      try { pc[col].get(key).get(false)._primitivesDataById.forEach(v => items.push({k: key, y1: v.y1, y2: v.y2, t: v.t || ''})); } catch (e) {}
+      try { pc[col].get(key).get(false)._primitivesDataById.forEach(v => items.push({k: key, y1: v.y1, y2: v.y2, t: v.t || '', ex: v.ex || '', st: v.st || ''})); } catch (e) {}
     }
     out.studies[s.metaInfo().description] = items;
   }
@@ -242,14 +243,20 @@ def evaluate(chart, c15):
         rows.append(lv)
 
     for name, items in chart["studies"].items():
-        if "Equal Highs" in name:
-            for p in sorted({round(i["y1"], 2) for i in items if i["k"] == "lines" and i["y1"] == i["y2"]}):
+        ultimate = "Ultimate" in name
+        if "Equal Highs" in name or ultimate:
+            # in Ultimate ICT only the EQ lines extend right and are solid; swept ones are deleted
+            eq = [i for i in items if i["k"] == "lines" and i["y1"] == i["y2"]
+                  and (not ultimate or (i.get("ex") == "r" and i.get("st") == "sol"))]
+            for p in sorted({round(i["y1"], 2) for i in eq}):
                 rows.append({"name": "EQH" if p > price else "EQL", "price": p, "kind": "high" if p > price else "low",
                              "status": "open", "time": None, "source": "study"})
-        if "FVG" in name:
+        if "FVG" in name or ultimate:
             seen = set()
             for i in items:
                 if i["k"] != "boxes" or i["y1"] is None:
+                    continue
+                if ultimate and not i["t"].endswith("FVG"):  # killzone boxes ASIA/LNDN/NYAM/NYL/NYPM
                     continue
                 bottom, top = min(i["y1"], i["y2"]), max(i["y1"], i["y2"])
                 frame = (i["t"].split() or ["?"])[0] if i["t"] != "FVG" else "Chart"

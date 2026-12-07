@@ -53,6 +53,25 @@ def test_resample_4h_grid():
     assert len(four) == 1 and four[0][0] == int(datetime.combine(day, time(6, 0), L.NY).timestamp())
 
 
+def test_ultimate_study():
+    day = date(2026, 9, 24)
+    bars = [c(day, time(10, 0), 100, 90), c(day, time(10, 15), 120, 99), c(day, time(10, 30), 125, 110)]
+    chart = {"symbol": "CME_MINI:MNQ1!", "resolution": "15", "bars": [(b[0], b[2], b[3], b[4]) for b in bars],
+             "studies": {"Ultimate ICT [SDF]": [
+                 {"k": "lines", "y1": 130.0, "y2": 130.0, "t": "", "ex": "r", "st": "sol"},   # EQH
+                 {"k": "lines", "y1": 80.0, "y2": 80.0, "t": "", "ex": "r", "st": "sol"},     # EQL
+                 {"k": "lines", "y1": 140.0, "y2": 140.0, "t": "", "ex": "n", "st": "dsh"},   # other line
+                 {"k": "boxes", "y1": 110.0, "y2": 100.0, "t": "FVG", "ex": "", "st": ""},
+                 {"k": "boxes", "y1": 112.0, "y2": 95.0, "t": "1h FVG", "ex": "", "st": ""},
+                 {"k": "boxes", "y1": 125.0, "y2": 90.0, "t": "NYAM", "ex": "", "st": ""}]}}
+    names = [(z["name"], z["price"]) for z in L.evaluate(chart, [])["levels"] if z["source"] == "study"]
+    assert ("EQH", 130.0) in names and ("EQL", 80.0) in names and all(p != 140.0 for _, p in names)
+    assert ("FVG Chart", 110.0) in names and ("FVG 1h", 112.0) in names
+    assert all(p != 125.0 for _, p in names)
+    fvg = next(z for z in L.evaluate(chart, [])["levels"] if z["name"] == "FVG Chart")
+    assert fvg["direction"] == "bull"
+
+
 def test_text_output():
     r = {"symbol": "CME_MINI:NQ1!", "price": 100.0, "now": 0, "levels": [
         {"name": "PDH", "price": 110.0, "kind": "high", "status": "open", "time": None},

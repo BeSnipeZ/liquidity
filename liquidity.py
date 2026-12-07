@@ -280,10 +280,11 @@ def evaluate(chart, c15):
                 if ultimate and not i["t"].endswith("FVG"):  # killzone boxes ASIA/LNDN/NYAM/NYL/NYPM
                     continue
                 bottom, top = min(i["y1"], i["y2"]), max(i["y1"], i["y2"])
-                frame = (i["t"].split() or ["?"])[0] if i["t"] != "FVG" else "Chart"
-                if (frame, bottom, top) in seen:
+                inv = i["t"].endswith("iFVG")  # closed through on its own timeframe; the study drops failed ones
+                frame = (i["t"].split() or ["?"])[0] if i["t"] not in ("FVG", "iFVG") else "Chart"
+                if (frame, bottom, top, inv) in seen:
                     continue
-                seen.add((frame, bottom, top))
+                seen.add((frame, bottom, top, inv))
                 if frame == "Chart":
                     base = [c for c in candles if c[1] == duration]
                 elif frame == "15m":
@@ -291,6 +292,12 @@ def evaluate(chart, c15):
                 else:
                     base = resample(c15, frame) if frame in ("1h", "4h", "D") else []
                 hit = fvg_origin(base, bottom, top)
+                if inv:  # a bullish gap closed below now acts as resistance, a bearish one closed above as support
+                    side = {"bull": "bear", "bear": "bull"}.get(hit[0]) if hit else None
+                    rows.append({"name": f"iFVG {frame}", "price": top, "bottom": bottom, "kind": "ifvg",
+                                 "direction": side, "status": "open", "time": None,
+                                 "price_inside": bottom <= price <= top, "source": "study"})
+                    continue
                 z = {"name": f"FVG {frame}", "price": top, "bottom": bottom, "kind": "fvg", "source": "study"}
                 if hit:
                     z["direction"] = hit[0]
@@ -332,7 +339,7 @@ def text(result, show_all=False):
             status += " " + clock(z["time"], now)
             if z["kind"] in ("high", "low"):
                 status += ", price back" if (price < z["price"]) == (z["kind"] == "high") else ", price beyond"
-        if z["kind"] in ("fvg", "ob"):
+        if z["kind"] in ("fvg", "ob", "ifvg"):
             name = f"{z['name']} {z['direction'] or ''}".strip()
             level = f"{num(z['price'])}-{num(z['bottom'])}"
             if z["price_inside"]:

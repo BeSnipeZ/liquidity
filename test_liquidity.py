@@ -69,7 +69,8 @@ def test_ultimate_study():
                  {"k": "lines", "y1": 160.0, "y2": 160.0, "t": "", "ex": "r", "st": "dsh"},   # dashed, no label
                  {"k": "labels", "y1": 85.0, "y2": 85.0, "t": "▲ LONG\nEQL", "ex": "", "st": ""},
                  {"k": "boxes", "y1": 105.0, "y2": 95.0, "t": "1h OB+", "ex": "", "st": ""},
-                 {"k": "boxes", "y1": 135.0, "y2": 128.0, "t": "1h OB-", "ex": "", "st": ""}]}}
+                 {"k": "boxes", "y1": 135.0, "y2": 128.0, "t": "1h OB-", "ex": "", "st": ""},
+                 {"k": "boxes", "y1": 110.0, "y2": 100.0, "t": "iFVG", "ex": "", "st": ""}]}}
     names = [(z["name"], z["price"]) for z in L.evaluate(chart, [])["levels"] if z["source"] == "study"]
     assert ("EQH", 130.0) in names and ("EQL", 80.0) in names and all(p != 140.0 for _, p in names)
     assert ("EQH 30m", 150.0) in names and all(p not in (160.0, 85.0) for _, p in names)
@@ -80,6 +81,9 @@ def test_ultimate_study():
     assert all(p != 125.0 for _, p in names)
     fvg = next(z for z in L.evaluate(chart, [])["levels"] if z["name"] == "FVG Chart")
     assert fvg["direction"] == "bull"
+    ifvg = next(z for z in L.evaluate(chart, [])["levels"] if z["kind"] == "ifvg")
+    assert ifvg["name"] == "iFVG Chart" and ifvg["direction"] == "bear" and ifvg["status"] == "open"
+    assert "iFVG Chart bear" in L.text(L.evaluate(chart, []))
 
 
 def test_text_output():

@@ -1,8 +1,9 @@
 """Liquidity on the open TradingView chart: levels, status, times.
 
 Reads the chart of the desktop app over CDP (port 9222, start it with tv_launch
-or the "TradingView (Bridge)" shortcut) and fetches 15-minute candles via
-tradingview_scraper. Both live in the venv of the TradingView MCP server:
+or the "TradingView (Bridge)" shortcut) and fetches 15-minute candles from Yahoo
+(US futures) or via tradingview_scraper (everything else). Runs in the venv of
+the TradingView MCP server:
 
     C:\\MCP-Server\\tradingview\\.venv\\Scripts\\python.exe liquidity.py [--json] [--all]
 
@@ -81,8 +82,41 @@ def read_chart():
     return res["result"]["value"]
 
 
+def yahoo_symbol(symbol):
+    """CME_MINI:NQ1! or CME_MINI:NQH2027 -> NQ=F, None for everything that is not a US future."""
+    exchange, name = symbol.split(":")
+    if exchange.split("_")[0] not in ("CME", "CBOT", "NYMEX", "COMEX"):
+        return None
+    return re.sub(r"(\d!|[FGHJKMNQUVXZ]\d{2,4})$", "", name) + "=F"
+
+
+def yahoo_15m(name):
+    """TradingView stopped serving intraday futures without a login (seen 2026-12-29); Yahoo has 60 days, front month."""
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{name}?interval=15m&range=1mo"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    d = json.load(urllib.request.urlopen(req, timeout=20))["chart"]["result"][0]
+    q = d["indicators"]["quote"][0]
+    return [(int(t), 900, h, l, c) for t, h, l, c in zip(d["timestamp"], q["high"], q["low"], q["close"])
+            if t % 900 == 0 and None not in (h, l, c)]
+
+
+def check_same_contract(c15, chart_bars, resolution):
+    """Yahoo only has the front month: another contract on the chart would mix two price levels."""
+    if not str(resolution).isdigit() or 900 % (int(resolution) * 60):
+        return
+    step = int(resolution) * 60
+    closes = {int(t) + step: c for t, _, _, c in chart_bars}  # by closing time
+    gaps = sorted(abs(c[4] / closes[c[0] + 900] - 1) for c in c15 if c[0] + 900 in closes)
+    if gaps and gaps[len(gaps) // 2] > 0.004:
+        raise RuntimeError("the chart shows another contract than the front month, no matching 15m candles")
+
+
 def candles_15m(symbol, count=2000):
     """15-minute candles as (start, duration, high, low, close), about 30 trading days."""
+    if future := yahoo_symbol(symbol):
+        return yahoo_15m(future)
+    import websocket
+    websocket.setdefaulttimeout(20)  # the streamer waits forever when the server refuses a series
     from tradingview_scraper.symbols.stream import Streamer
     logging.disable(logging.CRITICAL)
     exchange, name = symbol.split(":")
@@ -94,6 +128,8 @@ def candles_15m(symbol, count=2000):
                 exchange=exchange, symbol=name, timeframe="15m", numb_price_candles=count)["ohlc"]
     finally:
         os.chdir(old)
+    if not ohlc:
+        raise RuntimeError(f"no 15m candles for {symbol}")
     return [(int(c["timestamp"]), 900, c["high"], c["low"], c["close"]) for c in ohlc]
 
 
@@ -356,7 +392,9 @@ def text(result, show_all=False):
 
 def main():
     chart = read_chart()
-    result = evaluate(chart, candles_15m(chart["symbol"]))
+    c15 = candles_15m(chart["symbol"])
+    check_same_contract(c15, chart["bars"], chart["resolution"])
+    result = evaluate(chart, c15)
     if "--json" in sys.argv:
         print(json.dumps(result, ensure_ascii=False, indent=1))
     else:

@@ -98,6 +98,21 @@ def test_text_output():
     assert "FVG 4h" in L.text(r, show_all=True)
 
 
+def test_yahoo_symbol():
+    assert L.yahoo_symbol("CME_MINI:NQ1!") == "NQ=F" and L.yahoo_symbol("CME_MINI:MNQH2027") == "MNQ=F"
+    assert L.yahoo_symbol("COMEX:GC1!") == "GC=F" and L.yahoo_symbol("NASDAQ:NVDA") is None
+
+
+def test_other_contract_is_refused():
+    c15 = [(0, 900, 101.0, 99.0, 100.0)]
+    L.check_same_contract(c15, [(840, 101.0, 99.0, 100.1)], "1")
+    try:
+        L.check_same_contract(c15, [(840, 102.0, 100.0, 101.0)], "1")
+    except RuntimeError:
+        return
+    raise AssertionError("another contract was accepted")
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_"):

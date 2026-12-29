@@ -14,7 +14,7 @@ Built for intraday Nasdaq futures, but it works on whatever symbol is on the cha
    *Ultimate ICT [SDF]* (equal highs/lows on the chart and a higher timeframe,
    FVGs and inverse FVGs on several timeframes, higher-timeframe order blocks), or of the older *Equal Highs and Lows*
    and *FVG/iFVG* indicators.
-2. **Candles** (15 minutes, ~2000 bars) come from `tradingview_scraper` and are
+2. **Candles** (15 minutes, ~2000 bars) come from Yahoo Finance (US futures, front month) or `tradingview_scraper` (everything else) and are
    merged with the bars the chart already holds.
 3. **Session levels** (Asia, London, NY AM, NY PM, previous day, previous week)
    are computed from the candles in New York time, so daylight-saving shifts

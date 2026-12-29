@@ -42,3 +42,11 @@ python test_liquidity.py
 
 The self-test covers the pure logic (trading-day boundaries, session levels,
 level status, FVG status) with synthetic candles, no chart and no network needed.
+
+## Disclaimer
+
+For education and research. Not financial advice.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
